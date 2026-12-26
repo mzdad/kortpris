@@ -5,6 +5,13 @@ finished items move to "Done" with their version, and keep their number. Biggest
 within each part; the size is a rough guess of the work (S = an hour or two, M = a session,
 L = several sessions). The open parts (1 to 7) were checked against version 1.73.1 on 6 October 2026: a figure from an older version names it, and where nothing had changed the row says "checked".
 
+## Done in 1.74.1
+
+- A second look at a photo (turned or cut straight) that fails no longer loses the first reading.
+- A photo taken before the text reader's script has arrived waits for it.
+- A camera closed while starting or taking a photo is let go, and its photo dropped. Not tried on a phone.
+- The example card checks the server's answer; the reverse holo check is faster.
+
 ## Done in 1.74.0
 
 - A light look refresh, in `style.css` only (the block at its end): header controls in rows below the name, panels with a
