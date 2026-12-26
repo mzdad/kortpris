@@ -56,13 +56,14 @@ function sparkleOf(photo, cardBox, textArea) {
 	}
 	const nearInk = smoothBlur(ink, width, height, INK_MARGIN);
 
-	const grain = [];
+	const background = new Float64Array(brightness.length);
+	let count = 0;
 	for (let i = 0; i < brightness.length; i++) {
-		if (nearInk[i] < NEAR_INK) grain.push(Math.abs(brightness[i] - nearby[i]));
+		if (nearInk[i] < NEAR_INK) background[count++] = Math.abs(brightness[i] - nearby[i]);
 	}
-	if (grain.length < brightness.length * MIN_BACKGROUND_SHARE) return null;
-	grain.sort((a, b) => a - b);
-	const middle = grain[Math.floor(grain.length / 2)];
+	if (count < brightness.length * MIN_BACKGROUND_SHARE) return null;
+	const grain = background.subarray(0, count).sort();   // by value: a typed array
+	const middle = grain[Math.floor(count / 2)];
 	return { grain: middle, reverseHolo: middle >= REVERSE_HOLO_GRAIN };
 }
 

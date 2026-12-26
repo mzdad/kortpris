@@ -277,9 +277,8 @@ async function readCardPhoto(imageFile, onProgress = () => {}, frame = null, { l
 				const found = whereIsTheCard(turnedPicture(seen.photo, (turns - seen.turns + 4) % 4), null);
 				if (boxArea(found.cardBox || found.doubtfulBox) <= boxArea(seen.cardBox) * MIN_TURN_GAIN) continue;
 			}
-			const turned = await lookAtPhoto(imageFile, frame, turns);
-			const again = await readSeenPhotoSafely(turned, stillWanted, onSureNumber, true);
-			if (again.sure) {
+			const again = await secondChance(async () => readSeenPhotoSafely(await lookAtPhoto(imageFile, frame, turns), stillWanted, onSureNumber, true));
+			if (again && again.sure) {
 				if (turns % 2 === 1) lastWorkingTurns = turns;
 				return again;
 			}
@@ -296,11 +295,23 @@ async function readCardPhoto(imageFile, onProgress = () => {}, frame = null, { l
 			if (tried === STRAIGHTENED_TRIES || !stillWanted() || performance.now() > giveUpAt) break;
 			if (!worthStraightening(seen, shares)) continue;
 			tried++;
-			const again = await readSeenPhotoSafely(await lookAtStraightenedPhoto(imageFile, shares), stillWanted, onSureNumber, true);
-			if (again.sure) return again;
+			const again = await secondChance(async () => readSeenPhotoSafely(await lookAtStraightenedPhoto(imageFile, shares), stillWanted, onSureNumber, true));
+			if (again && again.sure) return again;
 		}
 	}
 	return reading;
+}
+
+// One of readCardPhoto's second chances. When it fails (a phone out of memory, say), there is still the first
+// reading: returns null. A reading stopped because another photo came stays stopped.
+async function secondChance(read) {
+	try {
+		return await read();
+	} catch (error) {
+		if (error.stopped) throw error;
+		console.error(error);
+		return null;
+	}
 }
 
 // Sure the card was read the right way up: two reads agreed on a number, "/" and all, or a known name of at least
@@ -760,13 +771,17 @@ function shrinkPhoto(original) {
 function getOcrWorker() {
 	// The text reader downloads a few megabytes the first time, so it is created once and reused.
 	if (!ocrWorkerPromise) {
-		ocrWorkerPromise = Tesseract.createWorker("eng", 1, {
+		// Its script comes last on the page (see index.html), so a quick first photo may be here before it.
+		const scriptHere = typeof Tesseract !== "undefined" || document.readyState === "complete"
+			? Promise.resolve()
+			: new Promise((resolve) => window.addEventListener("load", resolve, { once: true }));
+		ocrWorkerPromise = scriptHere.then(() => Tesseract.createWorker("eng", 1, {
 			logger: (message) => {
 				// Tesseract reports what it is doing, plus how far along it is from 0 to 1.
 				if (message.status === "recognizing text") reportProgress("reading", message.progress);
 				else reportProgress("loading", null);
 			},
-		});
+		}));
 		ocrWorkerPromise.catch(() => { ocrWorkerPromise = null; });   // allow a fresh try next photo
 	}
 	return ocrWorkerPromise;

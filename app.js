@@ -337,6 +337,7 @@ let cameraLight = chosenCameraLight();
 // "Auto": the camera takes the photo by itself (see watchForCard). null until the viewer switches it
 // on or off: then it is on in kids mode only.
 let cameraAuto = chosenCameraAuto();
+let cameraOpening = 0;   // counts the camera's starts, so an older one that comes late is let go
 let autoWatch = 0;   // counts the watches, so an older one stops when a newer one starts
 // "Live" (Magic cards): the camera stays open and reads one card after another (see watchLive). Switched off for
 // everyone since 1.72.1; ?live in the address offers it on this phone again, ?live=0 takes it away (see liveScanningOffered).
@@ -642,14 +643,20 @@ async function openLiveCamera(afterSave = false) {
 	document.body.classList.add("camera-open");   // the page behind mustn't scroll
 	showCameraMessage("cameraStarting");
 	renderCameraButtons();
+	const opening = ++cameraOpening;
 	let camera;
 	try {
 		camera = await startLiveCamera(cameraVideo);
 	} catch (error) {
 		console.error(error);
+		if (opening !== cameraOpening) return;
 		// The button to the phone's own camera stays: a tap on it can open that camera, where
 		// opening it from here (not from a tap) would be blocked.
 		showCameraMessage(error.name === "NotAllowedError" ? "cameraNotAllowed" : "cameraFailed");
+		return;
+	}
+	if (opening !== cameraOpening) {
+		stopStream(camera.stream);   // closed and opened again while it was starting: the newer one has the picture
 		return;
 	}
 	if (liveCameraView.hidden) {
@@ -1071,15 +1078,18 @@ async function takeCameraPhoto() {
 	cameraShutterButton.disabled = true;   // one photo per press
 	showCameraMessage("cameraHoldStill");
 	const frame = cameraFrameShares();
+	const camera = liveCamera;
 	let photo;
 	try {
-		photo = await takeLivePhoto(liveCamera, cameraVideo);
+		photo = await takeLivePhoto(camera, cameraVideo);
 	} catch (error) {
 		console.error(error);
+		if (liveCamera !== camera) return;
 		showCameraMessage("cameraFailed");
 		cameraShutterButton.disabled = false;
 		return;
 	}
+	if (liveCamera !== camera) return;   // closed meanwhile
 	closeLiveCamera();
 	lastCameraPhoto = photo;
 	renderFooter();
@@ -1133,6 +1143,7 @@ exampleButton.addEventListener("click", async () => {
 	showProgress(null);
 	try {
 		const response = await fetch(EXAMPLE_CARD_IMAGE);
+		if (!response.ok) throw new Error("The example card answered " + response.status);
 		const image = await response.blob();
 		scanPhoto(image);
 	} catch (error) {
